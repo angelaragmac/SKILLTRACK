@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkillTrack | Topics</title>
+  <link rel="icon" href="../assets/images/brain.jpg">
+  <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
+</head>
+<body class="dashboard-body">
+
+<script src="../assets/js/data.js"></script>
+<script src="../assets/js/skilltrack.js"></script>
+<script>
+const user = ST.require('student');
+
+if (user) {
+  const page = renderShell(user, 'topics', 'Topics');
+  let filter = 'all', openTopic = null;
+
+  const statusMeta = {
+    new:        {label:'Not assessed', cls:'needs-chip', icon:'bi-circle'},
+    weak:       {label:'Needs work',   cls:'needs-chip', icon:'bi-arrow-repeat'},
+    developing: {label:'Developing',   cls:'',           icon:'bi-graph-up'},
+    mastered:   {label:'Mastered',     cls:'',           icon:'bi-check-circle-fill'}
+  };
+  const levelLabel = x => x < .4 ? 'Beginner' : x < .7 ? 'Intermediate' : 'Advanced';
+
+  const spark = (d, t) => {
+    const h = d.attempts.filter(a => a.topic === t.id && a.mastery != null).map(a => a.mastery);
+    if (h.length < 2) return '<p class="small text-muted mb-0">Complete 2+ attempts to see your trend.</p>';
+    const W = 260, H = 56, x = i => 4 + i * (W - 8) / (h.length - 1), y = m => 4 + (1 - m) * (H - 8);
+    const path = h.map((m, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(m).toFixed(1)}`).join(' ');
+    return `<svg class="mini-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="${t.color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  };
+
+  const resRow = (r, d) => `
+    <div class="recommendation-item py-2">
+      <span class="recommendation-icon" style="width:36px;height:36px;flex-basis:36px"><i class="bi ${typeIcon[r.type]}"></i></span>
+      <div><strong>${ST.esc(r.title)}</strong><small>${typeLabel[r.type]} · ${levelLabel(r.d)}${d.done[r.id] ? ' · Done' : ''}</small></div>
+      <div class="ms-auto d-flex gap-1 align-self-center">
+        <a class="btn btn-sm btn-outline-brand" href="${r.url}" ${r.type === 'practice' ? '' : 'target="_blank" rel="noopener"'} data-open="${r.id}">Open</a>
+        <button class="btn btn-sm ${d.done[r.id] ? 'btn-brand' : 'btn-outline-brand'}" data-done="${r.id}" title="Mark as done"><i class="bi bi-check2"></i></button>
+      </div>
+    </div>`;
+
+  const accItem = (t, d) => {
+    const m = d.mastery[t.id], st = ST.status(m), meta = statusMeta[st];
+    const res = ST_RESOURCES.filter(r => r.topic === t.id), done = res.filter(r => d.done[r.id]).length;
+    const attempts = d.attempts.filter(a => a.topic === t.id).length;
+    const goalsOk = m == null ? 0 : Math.round(m * t.goals.length);
+    return `
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button ${openTopic === t.id ? '' : 'collapsed'}" type="button" data-bs-toggle="collapse" data-bs-target="#c-${t.id}">
+            <span class="stat-icon flex-shrink-0" style="background:${t.color}22 !important;color:${t.color} !important"><i class="bi ${t.icon}"></i></span>
+            <div class="flex-grow-1 me-3">
+              <div class="fw-bold">${t.name}</div>
+              <div class="progress mt-2" style="max-width:320px"><div class="progress-bar ${m == null ? '' : barClass(m)}" style="width:${m == null ? 0 : pct(m)}%"></div></div>
+            </div>
+            <span class="strength-chip ${meta.cls} me-2 d-none d-sm-inline-flex"><i class="bi ${meta.icon}"></i> ${meta.label}${m == null ? '' : ' · ' + pct(m) + '%'}</span>
+          </button>
+        </h2>
+        <div id="c-${t.id}" class="accordion-collapse collapse ${openTopic === t.id ? 'show' : ''}" data-topic="${t.id}">
+          <div class="accordion-body">
+            <p class="text-muted">${t.desc}</p>
+            <div class="row g-4">
+              <div class="col-lg-5">
+                <h6 class="fw-bold mb-3">What you should be able to do</h6>
+                ${t.goals.map((g, i) => `<div class="goal-li ${i < goalsOk ? 'ok' : ''}"><i class="bi ${i < goalsOk ? 'bi-check-circle-fill' : 'bi-circle'}"></i><span>${g}</span></div>`).join('')}
+                <p class="small text-muted mt-2">Goals tick off as your estimated mastery rises.</p>
+                <h6 class="fw-bold mt-4 mb-2">Your trend</h6>${spark(d, t)}
+                <ul class="list-unstyled small text-muted mt-3 mb-3">
+                  <li><i class="bi bi-question-circle me-2"></i>${d.answered[t.id] || 0} question(s) answered · ${attempts} attempt(s)</li>
+                  <li><i class="bi bi-journals me-2"></i>${done} of ${res.length} resources completed</li>
+                </ul>
+                <div class="tip-card small"><i class="bi bi-lightbulb-fill me-1"></i>${t.tip}</div>
+                <div class="d-flex flex-wrap gap-2 mt-3">
+                  <a class="btn btn-sm btn-brand" href="quiz.html?topic=${t.id}&mode=practice"><i class="bi bi-pencil-square me-1"></i>${m == null ? 'Start practice' : 'Practice'}</a>
+                  <a class="btn btn-sm btn-outline-brand" href="quiz.html?topic=${t.id}"><i class="bi bi-clipboard-check me-1"></i>Take quiz</a>
+                </div>
+              </div>
+              <div class="col-lg-7">
+                <h6 class="fw-bold mb-1">Resources</h6>
+                ${res.map(r => resRow(r, d)).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  };
+
+  const chips = d => {
+    const counts = {all: ST_TOPICS.length};
+    ST_TOPICS.forEach(t => { const s = ST.status(d.mastery[t.id]); counts[s] = (counts[s] || 0) + 1; });
+    return [['all','All'],['new','Not assessed'],['weak','Needs work'],['developing','Developing'],['mastered','Mastered']]
+      .map(([k, l]) => `<button class="btn ${filter === k ? 'active' : ''}" data-filter="${k}">${l} <span class="opacity-75">${counts[k] || 0}</span></button>`).join('');
+  };
+
+  const render = () => {
+    const d = ST.dataFor(user.id);
+    const list = ST_TOPICS.filter(t => filter === 'all' || ST.status(d.mastery[t.id]) === filter);
+    page.innerHTML = `
+      ${pageHead('bi-diagram-3', 'Topics', 'Open a topic to see its learning goals, resources and your trend.',
+        `<span class="strength-chip"><i class="bi bi-check-circle-fill"></i> ${ST_TOPICS.filter(t => d.mastery[t.id] >= ST.MASTERED).length} of ${ST_TOPICS.length} mastered</span>`)}
+      <div class="filter-chips d-flex flex-wrap gap-2 mb-4">${chips(d)}</div>
+      <div class="accordion topic-acc">${list.map(t => accItem(t, d)).join('') || '<p class="text-muted">No topics match this filter.</p>'}</div>`;
+
+    page.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { filter = b.dataset.filter; render(); });
+    page.querySelectorAll('.accordion-collapse').forEach(c => {
+      c.addEventListener('show.bs.collapse', () => openTopic = c.dataset.topic);
+      c.addEventListener('hide.bs.collapse', () => { if (openTopic === c.dataset.topic) openTopic = null; });
+    });
+    wireRecs(page, user.id, render);
+  };
+
+  render();
+}
+</script>
+<script src="../assets/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

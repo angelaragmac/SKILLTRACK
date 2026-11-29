@@ -63,3 +63,33 @@ const ST_RESOURCES = (()=>{
   });
   return out;
 })();
+
+/* ---------- Topic details (shown on the Topics page) ---------- */
+const ST_TOPIC_INFO = {
+  intro:{color:'#0f766e', desc:'The big picture of how computers work: hardware, software, data and the role of the operating system.',
+    goals:['Name common input, output and storage devices','Tell system software apart from application software','Convert between bits and bytes','Explain what an operating system does'],
+    tip:'Sort devices you use every day into input, output, storage and processing. It makes the vocabulary stick.'},
+  systems:{color:'#6366f1', desc:'What happens inside the machine: the CPU, memory, number systems and how instructions are executed.',
+    goals:['Describe the roles of the CPU, RAM and storage','Convert small binary numbers to decimal','Explain what the ALU and control unit do','Walk through the fetch–decode–execute cycle'],
+    tip:'Practice binary by hand: write the powers of two (1, 2, 4, 8, 16) and add the ones that are switched on.'},
+  prog:{color:'#d17a4d', desc:'The building blocks of every program: variables, conditions, loops and functions.',
+    goals:['Use variables to store and update data','Choose between actions with if / else','Repeat work with loops and predict the output','Write a small reusable function'],
+    tip:'Trace code on paper. Write each variable and update its value line by line before you run anything.'},
+  problem:{color:'#329875', desc:'Thinking like a programmer: understanding a problem, breaking it down and planning a solution.',
+    goals:['Define what an algorithm is','Break a big problem into smaller parts','Draw a simple flowchart','Find and fix errors systematically'],
+    tip:'Before coding, explain the problem in your own words, then list the steps in plain English.'},
+  data:{color:'#b45309', desc:'How information is organised and retrieved: tables, keys and basic SQL.',
+    goals:['Identify records, fields and tables','Explain primary and foreign keys','Pick a suitable data type','Write a simple SELECT query'],
+    tip:'Sketch two tables on paper and draw the line between them. That line is a foreign key.'}
+};
+ST_TOPICS.forEach(t => Object.assign(t, ST_TOPIC_INFO[t.id]));
+
+const ST_TIPS = [
+  'Short, frequent sessions beat one long cram. Even 10 questions a day builds mastery.',
+  'Got an answer wrong? Read the explanation, then retry the topic the next day.',
+  'Mix formats: watch a video, then read a reference, then do a practice set.',
+  'Aim for 80% mastery in a topic before moving on to the next one.',
+  'Explain a concept out loud as if teaching a classmate. Gaps show up fast.',
+  'Practice sets are easier than quizzes. Use them to rebuild confidence on weak topics.',
+  'Sleep matters. Reviewing a topic before bed helps memory consolidation.'
+];

@@ -8,6 +8,7 @@
   <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
   <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
   <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
 </head>
 <body class="dashboard-body">
 
@@ -103,18 +104,49 @@ if (user) {
       </div>
     </div>`;
 
+  /* ---------- Summary cards ---------- */
+  const statsRow = () => {
+    const sums = students.map(s => ST.summary(s.id));
+    const active = sums.filter(x => x.assessed).length;
+    const avgs = sums.filter(x => x.avg != null).map(x => x.avg);
+    const classAvg = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : null;
+    const atRisk = sums.filter(x => x.weak >= 2).length;
+    const card = (label, value, sub, icon) => `
+      <div class="col-sm-6 col-xl-3"><div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="stat-caption">${label}</div><div class="stat-value">${value}</div><div class="stat-caption">${sub}</div></div>
+        <span class="stat-icon"><i class="bi ${icon}"></i></span></div></div></div>`;
+    return `<div class="row g-3 mb-4">
+      ${card('Students', students.length, 'Registered here', 'bi-people')}
+      ${card('Active learners', active, 'Took at least one quiz', 'bi-activity')}
+      ${card('Class average', classAvg == null ? '—' : pct(classAvg) + '%', 'Across quiz attempts', 'bi-bar-chart')}
+      ${card('At risk', atRisk, '2+ weak topics', 'bi-exclamation-triangle')}
+    </div>`;
+  };
+
   /* ---------- Page layout (top to bottom) ----------
      1. Title
      2. Average mastery (left) + Needs intervention (right)
      3. Students table */
   page.innerHTML = `
-    <h2 class="fw-bold mb-1">Class overview</h2>
-    <p class="text-muted mb-4">Class-wide learning gaps from students registered on this device/browser.</p>
+    ${pageHead('bi-people', 'Class overview', 'Class-wide learning gaps from students registered on this device/browser.',
+      '<button class="btn btn-brand btn-sm" id="exportBtn"><i class="bi bi-download me-1"></i>Export CSV</button>')}
+    ${statsRow()}
     <div class="row g-4 mb-4">
       ${panel('col-xl-6', 'Average mastery by topic', masteryBody(classStats))}
       ${panel('col-xl-6', 'Needs intervention', interventionBody(classStats))}
     </div>
     ${studentsSection(students)}`;
+
+  document.getElementById('exportBtn').onclick = () => {
+    const rows = [['Name', 'Email', 'Program', 'Year', 'Quiz average %', 'Mastered topics', 'Weak topics']].concat(students.map(s => {
+      const x = ST.summary(s.id);
+      return [s.name, s.email, s.program, s.year, x.avg == null ? '' : pct(x.avg), x.mastered, ST_TOPICS.filter(t => x.d.mastery[t.id] < ST.WEAK).map(t => t.name).join('; ')];
+    }));
+    const csv = rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'}));
+    a.download = 'skilltrack-class.csv'; a.click();
+  };
 }
 </script>
 <script src="../assets/js/bootstrap.bundle.min.js"></script>

@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkillTrack | Profile</title>
+  <link rel="icon" href="../assets/images/brain.jpg">
+  <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
+</head>
+<body class="dashboard-body">
+
+<script src="../assets/js/data.js"></script>
+<script src="../assets/js/skilltrack.js"></script>
+<script>
+const user = ST.require('student');
+
+if (user) {
+  let page = renderShell(user, 'profile', 'Profile');
+  const programs = ['BS Information Technology', 'BS Computer Science', 'BS Computer Engineering', 'Other program'];
+  const years = ['1st', '2nd', '3rd', '4th'];
+  const opts = (list, sel) => list.map(o => `<option ${o === sel ? 'selected' : ''}>${o}</option>`).join('');
+  const alertBox = (id) => `<div id="${id}" class="mt-3" role="status"></div>`;
+  const show = (id, ok, msg) => document.getElementById(id).innerHTML =
+    `<div class="alert alert-${ok ? 'success' : 'danger'} py-2 mb-0">${ST.esc(msg)}</div>`;
+
+  const render = () => {
+    const u = ST.current(), lvl = ST.xp(u.id);
+    page.innerHTML = `
+      ${pageHead('bi-person-circle', 'Profile', 'Manage your account, study goal and password.')}
+      <div class="row g-4">
+        <div class="col-xl-7">
+          <div class="card dashboard-panel mb-4" id="goal">
+            <div class="card-header">Daily study goal</div>
+            <div class="card-body">
+              <p class="small text-muted">How many questions do you want to answer each day? Your Overview shows progress toward this goal.</p>
+              <form id="goalForm" class="d-flex align-items-center gap-3" novalidate>
+                <input type="range" class="form-range flex-grow-1" id="goalRange" min="5" max="50" step="5" value="${ST.dataFor(u.id).goal}">
+                <strong id="goalVal" style="min-width:90px">${ST.dataFor(u.id).goal} / day</strong>
+                <button class="btn btn-brand btn-sm" type="submit">Save</button>
+              </form>
+              ${alertBox('goalMsg')}
+            </div>
+          </div>
+          <div class="card dashboard-panel mb-4">
+            <div class="card-header">Account details</div>
+            <div class="card-body">
+              <form id="profileForm" novalidate>
+                <div class="mb-3"><label class="form-label" for="pName">Full name</label>
+                  <input class="form-control" id="pName" value="${ST.esc(u.name)}" autocomplete="name"></div>
+                <div class="mb-3"><label class="form-label" for="pEmail">Email</label>
+                  <input class="form-control" id="pEmail" value="${ST.esc(u.email)}" disabled></div>
+                <div class="row g-3 mb-3">
+                  <div class="col-8"><label class="form-label" for="pProgram">Program</label>
+                    <select class="form-select" id="pProgram">${opts(programs, u.program)}</select></div>
+                  <div class="col-4"><label class="form-label" for="pYear">Year</label>
+                    <select class="form-select" id="pYear">${opts(years, u.year)}</select></div>
+                </div>
+                <button class="btn btn-brand" type="submit">Save changes</button>
+                ${alertBox('profileMsg')}
+              </form>
+            </div>
+          </div>
+          <div class="card dashboard-panel">
+            <div class="card-header">Change password</div>
+            <div class="card-body">
+              <form id="pwForm" novalidate>
+                <div class="mb-3"><label class="form-label" for="pwCurrent">Current password</label>
+                  <input type="password" class="form-control" id="pwCurrent" autocomplete="current-password"></div>
+                <div class="mb-3"><label class="form-label" for="pwNew">New password</label>
+                  <input type="password" class="form-control" id="pwNew" autocomplete="new-password">
+                  <div class="form-text">At least 8 characters, with letters and numbers.</div></div>
+                <button class="btn btn-outline-brand" type="submit">Update password</button>
+                ${alertBox('pwMsg')}
+              </form>
+            </div>
+          </div>
+        </div>
+        <div class="col-xl-5">
+          <div class="card dashboard-panel mb-4">
+            <div class="card-body text-center">
+              <span class="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold text-white mb-3" style="width:72px;height:72px;font-size:1.8rem;background:var(--brand)">${ST.esc(u.name[0].toUpperCase())}</span>
+              <h5 class="fw-bold mb-0">${ST.esc(u.name)}</h5>
+              <p class="text-muted small mb-2">${ST.esc(u.email)}</p>
+              <span class="strength-chip"><i class="bi bi-mortarboard-fill"></i> ${ST.esc(u.program)} · ${ST.esc(u.year)} year</span>
+              <p class="small text-muted mt-3 mb-0">Member since ${new Date(u.created).toLocaleDateString()}</p>
+            </div>
+          </div>
+          <div class="level-card mb-4">
+            <div class="small text-uppercase opacity-75 fw-bold" style="letter-spacing:.1em">Your level</div>
+            <h4 class="fw-bold mb-0">Level ${lvl.level} · ${lvl.name}</h4>
+            <div class="side-xp"><div style="width:${Math.round(lvl.into / lvl.next * 100)}%"></div></div>
+            <small class="opacity-75">${lvl.total} XP · ${ST.badges(u.id).filter(b => b.earned).length} of ${ST.badges(u.id).length} badges</small>
+          </div>
+          <div class="card dashboard-panel">
+            <div class="card-header">Reset learning data</div>
+            <div class="card-body">
+              <p class="small text-muted">Clears your quiz attempts, mastery estimates and completed resources so SkillTrack starts tracing from scratch. This cannot be undone.</p>
+              <button class="btn btn-sm btn-outline-danger" id="resetBtn"><i class="bi bi-trash3 me-1"></i>Reset my progress</button>
+              ${alertBox('resetMsg')}
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    document.getElementById('profileForm').onsubmit = e => {
+      e.preventDefault();
+      try {
+        const saved = ST.updateProfile(u.id, {name: document.getElementById('pName').value, program: document.getElementById('pProgram').value, year: document.getElementById('pYear').value});
+        page = renderShell(saved, 'profile', 'Profile'); // refresh sidebar/topbar with the new name
+        render(); show('profileMsg', true, 'Profile updated.');
+      } catch (err) { show('profileMsg', false, err.message); }
+    };
+    const gr = document.getElementById('goalRange');
+    gr.oninput = () => document.getElementById('goalVal').textContent = gr.value + ' / day';
+    document.getElementById('goalForm').onsubmit = e => { e.preventDefault(); ST.setGoal(u.id, +gr.value); show('goalMsg', true, 'Daily goal saved.'); };
+    document.getElementById('pwForm').onsubmit = async e => {
+      e.preventDefault();
+      try {
+        const cur = document.getElementById('pwCurrent'), nw = document.getElementById('pwNew');
+        await ST.changePassword(u.id, cur.value, nw.value);
+        cur.value = nw.value = ''; show('pwMsg', true, 'Password updated.');
+      } catch (err) { show('pwMsg', false, err.message); }
+    };
+    document.getElementById('resetBtn').onclick = () => {
+      if (!confirm('Reset all your quiz attempts, mastery and completed resources? This cannot be undone.')) return;
+      ST.resetProgress(u.id); page = renderShell(ST.current(), 'profile', 'Profile'); render(); show('resetMsg', true, 'Your progress has been reset.');
+    };
+  };
+
+  render();
+}
+</script>
+<script src="../assets/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

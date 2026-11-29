@@ -8,6 +8,7 @@
   <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
   <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
   <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
 </head>
 <body class="dashboard-body">
 
@@ -19,48 +20,51 @@ const user = ST.require('student');
 if (user) {
   const page = renderShell(user, 'dashboard', 'Student Dashboard');
 
-  /* ---------- Small building blocks ---------- */
-  const statCard = (label, value, sub, icon, style) => `
+  const statCard = (label, value, sub, icon) => `
     <div class="col-sm-6 col-xl-3">
-      <div class="card stat-card h-100">
-        <div class="card-body d-flex justify-content-between align-items-center">
-          <div>
-            <div class="stat-caption">${label}</div>
-            <div class="stat-value">${value}</div>
-            <div class="stat-caption">${sub}</div>
-          </div>
-          <span class="stat-icon" style="${style}"><i class="bi ${icon}"></i></span>
-        </div>
-      </div>
+      <div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="stat-caption">${label}</div><div class="stat-value">${value}</div><div class="stat-caption">${sub}</div></div>
+        <span class="stat-icon"><i class="bi ${icon}"></i></span></div></div>
     </div>`;
-
   const panel = (colClass, header, body) => `
-    <div class="${colClass}">
-      <div class="card dashboard-panel h-100">
-        <div class="card-header d-flex justify-content-between align-items-center">${header}</div>
-        <div class="card-body">${body}</div>
-      </div>
-    </div>`;
-
+    <div class="${colClass}"><div class="card dashboard-panel h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">${header}</div>
+      <div class="card-body">${body}</div></div></div>`;
   const empty = text => `<p class="text-muted mb-0">${text}</p>`;
 
   /* ---------- Sections ---------- */
-  const welcomeSection = (assessed) => `
+  const welcomeSection = (assessed, lvl, st) => `
     <div class="dashboard-welcome d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
       <div>
         <h1 class="mb-1">Welcome, ${ST.esc(user.name.split(' ')[0])}!</h1>
-        <p class="mb-0">${assessed ? 'Here is your live learning progress.' : 'Take your first quiz so SkillTrack can find your learning gaps.'}</p>
+        <p class="mb-2">${assessed ? 'Here is your live learning progress.' : 'Take your first quiz so SkillTrack can find your learning gaps.'}</p>
+        <span class="strength-chip"><i class="bi bi-fire"></i> ${st}-day streak</span>
+        <span class="strength-chip"><i class="bi bi-lightning-charge-fill"></i> Level ${lvl.level} · ${lvl.name}</span>
       </div>
       <a href="quiz.html" class="btn btn-brand"><i class="bi bi-clipboard-check me-2"></i>${assessed ? 'Take another quiz' : 'Start a quiz'}</a>
     </div>`;
 
   const statsSection = ({d, avg, mastered, weak, assessed}) => `
     <div class="row g-3 mb-4">
-      ${statCard('Quiz average', avg == null ? '—' : pct(avg) + '%', d.attempts.length + ' attempt(s)', 'bi-clipboard-data', 'background:#e6f4f1;color:#0f766e')}
-      ${statCard('Topics assessed', assessed + '/' + ST_TOPICS.length, 'Knowledge traced', 'bi-journal-check', 'background:#e8f7f1;color:#329875')}
-      ${statCard('Mastered topics', mastered, '≥ 80% mastery', 'bi-stars', 'background:#e8f7f1;color:#329875')}
-      ${statCard('Weak topics', weak, '< 60% mastery', 'bi-bullseye', 'background:#fff0e8;color:#d17a4d')}
+      ${statCard('Quiz average', avg == null ? '—' : pct(avg) + '%', d.attempts.length + ' attempt(s)', 'bi-clipboard-data')}
+      ${statCard('Topics assessed', assessed + '/' + ST_TOPICS.length, 'Knowledge traced', 'bi-journal-check')}
+      ${statCard('Mastered topics', mastered, '≥ 80% mastery', 'bi-stars')}
+      ${statCard('Weak topics', weak, '< 60% mastery', 'bi-bullseye')}
     </div>`;
+
+  const goalBody = (d, st) => {
+    const done = ST.today(user.id), goal = d.goal, p = Math.min(100, Math.round(done / goal * 100));
+    return `
+      <div class="d-flex justify-content-between align-items-end mb-2">
+        <div><span class="fs-2 fw-bold">${done}</span><span class="text-muted"> / ${goal} questions today</span></div>
+        <span class="strength-chip ${p >= 100 ? '' : 'needs-chip'}"><i class="bi ${p >= 100 ? 'bi-check-circle-fill' : 'bi-hourglass-split'}"></i>${p >= 100 ? 'Goal reached!' : (goal - done) + ' to go'}</span>
+      </div>
+      <div class="goal-bar ${p >= 100 ? 'done' : ''} mb-3"><div style="width:${p}%"></div></div>
+      <div class="d-flex justify-content-between small text-muted">
+        <span><i class="bi bi-fire text-warning me-1"></i>${st}-day streak</span>
+        <a href="profile.html#goal">Change goal</a>
+      </div>`;
+  };
 
   const recommendedBody = recs => recs.length
     ? recs.map(r => recItem(r, user.id)).join('')
@@ -73,14 +77,20 @@ if (user) {
       <span class="strength-chip ${isWeak ? 'needs-chip' : ''}"><i class="bi bi-lightbulb-fill"></i> Focus area</span>
       <h6 class="fw-bold mt-2 mb-1">${weakest.name}</h6>
       <p class="small text-muted">Estimated mastery ${pct(m)}%. ${isWeak ? 'Below the 60% threshold, so resources were recommended for you.' : 'Keep practicing to reach 80%.'}</p>
-      <a class="btn btn-sm btn-outline-brand" href="quiz.html?topic=${weakest.id}&mode=practice">Practice this topic</a>`;
+      <a class="btn btn-sm btn-brand" href="quiz.html?topic=${weakest.id}&mode=practice">Practice this topic</a>
+      <a class="btn btn-sm btn-outline-brand" href="topics.html">Topic details</a>`;
+  };
+
+  const tipBody = weakest => {
+    const t = weakest ? weakest.tip : ST_TIPS[new Date().getDate() % ST_TIPS.length];
+    return `<div class="tip-card d-flex gap-3"><i class="bi bi-lightbulb-fill fs-4"></i><div><strong>${weakest ? 'Study tip for ' + weakest.name : 'Tip of the day'}</strong><div class="small mt-1">${ST.esc(t)}</div></div></div>`;
   };
 
   const masteryBody = d => ST_TOPICS.map(t => {
     const m = d.mastery[t.id];
     return `
       <div class="topic-row">
-        <div class="topic-meta"><span>${t.name}</span><span>${m == null ? 'Not assessed' : pct(m) + '%'}</span></div>
+        <div class="topic-meta"><span><i class="bi ${t.icon} me-2"></i>${t.name}</span><span>${m == null ? 'Not assessed' : pct(m) + '%'}</span></div>
         <div class="progress"><div class="progress-bar ${m == null ? '' : barClass(m)}" style="width:${m == null ? 0 : pct(m)}%"></div></div>
       </div>`;
   }).join('') + `
@@ -88,6 +98,23 @@ if (user) {
       <span class="strength-chip"><i class="bi bi-check-circle-fill"></i> Mastered ≥ 80%</span>
       <span class="strength-chip needs-chip"><i class="bi bi-arrow-repeat"></i> Weak &lt; 60%</span>
     </div>`;
+
+  const weekBody = () => {
+    const days = ST.activity(user.id, 7), max = Math.max(1, ...days.map(x => x.count));
+    return `<div class="week-bars">${days.map((x, i) => `
+      <div class="wb ${x.count ? 'has' : ''} ${i === 6 ? 'today' : ''}" title="${x.count} activity points">
+        <div class="col"><div class="bar" style="height:${Math.max(5, Math.round(x.count / max * 100))}%"></div></div>${x.label}
+      </div>`).join('')}</div>
+      <p class="small text-muted mt-3 mb-0">Questions answered and resources finished over the last 7 days.</p>`;
+  };
+
+  const badgeBody = () => {
+    const all = ST.badges(user.id), got = all.filter(b => b.earned).length;
+    return `<p class="small text-muted">${got} of ${all.length} earned</p>
+      <div class="row g-2">${all.map(b => `
+        <div class="col-6 col-md-3"><div class="badge-tile ${b.earned ? '' : 'locked'}" title="${ST.esc(b.desc)}">
+          <div class="b-ic"><i class="bi ${b.earned ? b.icon : 'bi-lock-fill'}"></i></div><strong>${b.name}</strong><small>${b.desc}</small></div></div>`).join('')}</div>`;
+  };
 
   const activityBody = d => {
     const rows = d.attempts.slice(-5).reverse().map(a => {
@@ -102,26 +129,32 @@ if (user) {
     return rows || empty('No quiz attempts yet.');
   };
 
-  /* ---------- Page layout (top to bottom) ----------
-     1. Welcome   2. Stats
-     3. What to do now:  Recommended (left)  +  Focus area (right)
-     4. Your progress:   Topic mastery (left) + Recent activity (right) */
+  /* ---------- Page layout ---------- */
   const render = () => {
     const summary = ST.summary(user.id), d = summary.d;
-    const recs = ST.recommend(user.id, 4);
-    const weakest = ST_TOPICS.filter(t => d.mastery[t.id] != null)
-                             .sort((a, b) => d.mastery[a.id] - d.mastery[b.id])[0];
+    const recs = ST.recommend(user.id, 4), lvl = ST.xp(user.id), st = ST.streak(user.id);
+    const weakest = ST_TOPICS.filter(t => d.mastery[t.id] != null).sort((a, b) => d.mastery[a.id] - d.mastery[b.id])[0];
 
+    /* Original order kept: 1 Welcome  2 Stats  3 Recommended + Focus  4 Mastery + Activity.
+       New sections are added below: 5 Goal + Week  6 Badges + Tip */
     page.innerHTML = `
-      ${welcomeSection(summary.assessed)}
+      ${welcomeSection(summary.assessed, lvl, st)}
       ${statsSection(summary)}
       <div class="row g-4 mb-4">
         ${panel('col-xl-7', '<span>Recommended for you</span><a href="resources.html" class="small">See all</a>', recommendedBody(recs))}
         ${panel('col-xl-5', 'Your learning insights', focusBody(d, weakest))}
       </div>
-      <div class="row g-4">
+      <div class="row g-4 mb-4">
         ${panel('col-xl-7', 'Topic mastery (Knowledge Tracing)', masteryBody(d))}
         ${panel('col-xl-5', 'Recent activity', activityBody(d))}
+      </div>
+      <div class="row g-4 mb-4">
+        ${panel('col-xl-5', 'Daily goal', goalBody(d, st))}
+        ${panel('col-xl-7', 'This week', weekBody())}
+      </div>
+      <div class="row g-4">
+        ${panel('col-xl-7', '<span>Badges</span><a href="progress.html" class="small">All achievements</a>', badgeBody())}
+        <div class="col-xl-5">${tipBody(weakest)}</div>
       </div>`;
 
     wireRecs(page, user.id, render);
