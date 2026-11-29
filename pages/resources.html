@@ -8,6 +8,7 @@
   <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
   <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
   <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
 </head>
 <body class="dashboard-body">
 
@@ -18,85 +19,103 @@ const user = ST.require('student');
 
 if (user) {
   const page = renderShell(user, 'resources', 'My Resources');
+  let q = '', type = 'all', topicF = 'all';
 
-  /* ---------- Small building blocks ---------- */
   const card = (header, body, extraClass = '') => `
     <div class="card dashboard-panel ${extraClass}">
       <div class="card-header">${header}</div>
       <div class="card-body">${body}</div>
     </div>`;
-
   const empty = html => `<p class="text-muted mb-0">${html}</p>`;
-
   const levelLabel = d => d < .4 ? 'Beginner' : d < .7 ? 'Intermediate' : 'Advanced';
 
-  /* ---------- Section 1: Recommended (personalized) ---------- */
+  const summaryStrip = (d) => {
+    const total = ST_RESOURCES.length, done = Object.keys(d.done).filter(id => ST_RESOURCES.some(r => r.id === id)).length;
+    const by = k => ST_RESOURCES.filter(r => r.type === k);
+    const doneBy = k => by(k).filter(r => d.done[r.id]).length;
+    const tiles = [['Overall', done, total, 'bi-journal-check']].concat(['video', 'read', 'practice'].map(k => [typeLabel[k] + 's', doneBy(k), by(k).length, typeIcon[k]]));
+    return `<div class="row g-3 mb-4">${tiles.map(t => `
+      <div class="col-6 col-xl-3"><div class="card stat-card h-100"><div class="card-body">
+        <div class="d-flex justify-content-between align-items-center mb-2"><span class="stat-caption">${t[0]}</span><span class="stat-icon" style="width:34px;height:34px;font-size:1rem"><i class="bi ${t[3]}"></i></span></div>
+        <div class="stat-value" style="font-size:1.4rem">${t[1]}<span class="text-muted fs-6 fw-normal"> / ${t[2]}</span></div>
+        <div class="progress mt-2" style="height:7px"><div class="progress-bar" style="width:${t[2] ? Math.round(t[1] / t[2] * 100) : 0}%"></div></div>
+      </div></div></div>`).join('')}</div>`;
+  };
+
   const recommendedSection = recs => card(
-    `Recommended (${recs.length})`,
+    `<span><i class="bi bi-magic me-2"></i>Recommended (${recs.length})</span>`,
     recs.length
       ? recs.map(r => recItem(r, user.id)).join('')
       : empty('No personalized picks yet. <a href="quiz.html" class="fw-bold">Take a quiz</a> and SkillTrack will recommend resources for your weak topics. You can browse everything below in the meantime.'),
-    'mb-4'
-  );
+    'mb-4');
 
-  /* ---------- Section 2: Completed ---------- */
   const completedRow = r => `
     <div class="recommendation-item">
       <span class="recommendation-icon"><i class="bi ${typeIcon[r.type]}"></i></span>
-      <div>
-        <strong>${ST.esc(r.title)}</strong>
-        <small>${typeLabel[r.type]} · ${ST_TOPICS.find(t => t.id === r.topic).name}</small>
-      </div>
+      <div><strong>${ST.esc(r.title)}</strong><small>${typeLabel[r.type]} · ${ST_TOPICS.find(t => t.id === r.topic).name}</small></div>
       <button class="btn btn-sm btn-outline-secondary ms-auto" data-undo="${r.id}">Undo</button>
     </div>`;
-
   const completedSection = done => card(
-    `Completed (${done.length})`,
-    done.length ? done.map(completedRow).join('') : empty('Resources you finish will appear here.'),
-    'mb-4'
-  );
+    `<span><i class="bi bi-check2-circle me-2"></i>Completed (${done.length})</span>`,
+    done.length ? done.map(completedRow).join('') : empty('Resources you finish will appear here.'), 'mb-4');
 
-  /* ---------- Section 3: Browse all (always visible) ---------- */
   const libraryRow = (r, d) => `
     <div class="recommendation-item">
       <span class="recommendation-icon"><i class="bi ${typeIcon[r.type]}"></i></span>
-      <div>
-        <strong>${ST.esc(r.title)}</strong>
-        <small>${typeLabel[r.type]} · ${levelLabel(r.d)}${d.done[r.id] ? ' · Done' : ''}</small>
-      </div>
+      <div><strong>${ST.esc(r.title)}</strong><small>${typeLabel[r.type]} · ${levelLabel(r.d)}${d.done[r.id] ? ' · Done' : ''}</small></div>
       <div class="ms-auto d-flex gap-1 align-self-center">
         <a class="btn btn-sm btn-outline-brand" href="${r.url}" ${r.type === 'practice' ? '' : 'target="_blank" rel="noopener"'} data-open="${r.id}">Open</a>
       </div>
     </div>`;
 
-  const librarySection = d => card(
-    'Browse all resources',
-    ST_TOPICS.map(t => `
-      <h6 class="fw-bold mt-3"><i class="bi ${t.icon} me-2"></i>${t.name}</h6>
-      ${ST_RESOURCES.filter(r => r.topic === t.id).map(r => libraryRow(r, d)).join('')}`).join('')
-  );
+  const libraryBody = d => {
+    const match = r => (type === 'all' || r.type === type) && (topicF === 'all' || r.topic === topicF) && r.title.toLowerCase().includes(q.toLowerCase());
+    const out = ST_TOPICS.map(t => {
+      const rows = ST_RESOURCES.filter(r => r.topic === t.id && match(r));
+      return rows.length ? `<h6 class="fw-bold mt-3"><i class="bi ${t.icon} me-2"></i>${t.name}</h6>${rows.map(r => libraryRow(r, d)).join('')}` : '';
+    }).join('');
+    return out || empty('No resources match your search.');
+  };
 
-  /* ---------- Page layout (top to bottom) ----------
-     1. Recommended   2. Completed   3. Browse all */
+  const librarySection = d => `
+    <div class="card dashboard-panel">
+      <div class="card-header">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-collection me-2"></i>Browse all resources</span>
+          <div class="d-flex flex-wrap gap-2">
+            <input class="form-control form-control-sm" style="width:190px" id="resSearch" placeholder="Search resources…" value="${ST.esc(q)}">
+            <select class="form-select form-select-sm w-auto" id="resTopic"><option value="all">All topics</option>${ST_TOPICS.map(t => `<option value="${t.id}" ${topicF === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
+          </div>
+        </div>
+        <div class="filter-chips d-flex flex-wrap gap-2 mt-3">
+          ${[['all', 'All'], ['video', 'Videos'], ['read', 'Readings'], ['practice', 'Practice']].map(([k, l]) => `<button class="btn ${type === k ? 'active' : ''}" data-type="${k}">${l}</button>`).join('')}
+        </div>
+      </div>
+      <div class="card-body" id="libBody">${libraryBody(d)}</div>
+    </div>`;
+
   const render = () => {
     const d = ST.dataFor(user.id);
     const recs = ST.recommend(user.id, 12);
-    const done = Object.keys(d.done)
-                       .map(id => ST_RESOURCES.find(r => r.id === id))
-                       .filter(Boolean);
+    const done = Object.keys(d.done).map(id => ST_RESOURCES.find(r => r.id === id)).filter(Boolean);
 
     page.innerHTML = `
-      <h2 class="fw-bold mb-1">My resources</h2>
-      <p class="text-muted mb-4">Ranked by how much you need the topic and how well the difficulty fits your mastery level.</p>
+      ${pageHead('bi-journals', 'My resources', 'Ranked by how much you need the topic and how well the difficulty fits your mastery level.')}
+      ${summaryStrip(d)}
       ${recommendedSection(recs)}
       ${completedSection(done)}
       ${librarySection(d)}`;
 
     wireRecs(page, user.id, render);
-    page.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => {
-      ST.markDone(user.id, b.dataset.undo, false);
-      render();
-    });
+    page.querySelectorAll('[data-undo]').forEach(b => b.onclick = () => { ST.markDone(user.id, b.dataset.undo, false); render(); });
+    page.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type = b.dataset.type; render(); });
+    document.getElementById('resTopic').onchange = e => { topicF = e.target.value; render(); };
+    // typing only refreshes the list so the input keeps focus
+    document.getElementById('resSearch').oninput = e => {
+      q = e.target.value;
+      document.getElementById('libBody').innerHTML = libraryBody(ST.dataFor(user.id));
+      wireRecs(document.getElementById('libBody'), user.id, render);
+    };
   };
 
   render();

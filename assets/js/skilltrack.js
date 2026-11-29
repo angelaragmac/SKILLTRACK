@@ -53,7 +53,7 @@ const ST = (() => {
   /* ---------- Learner data & Knowledge Tracing (BKT) ---------- */
   const P = {init:.3, learn:.15, slip:.1, guess:.2};
   const MASTERED = .8, WEAK = .6;
-  const blank = () => ({mastery:{}, attempts:[], done:{}, answered:{}});
+  const blank = () => ({mastery:{}, attempts:[], done:{}, answered:{}, goal:10});
   const dataFor = id => Object.assign(blank(), read(K.data + id, {}));
   const save = (id, d) => write(K.data + id, d);
 
@@ -105,32 +105,106 @@ const ST = (() => {
     const avg = d.attempts.length ? d.attempts.reduce((s, a) => s + a.score / a.total, 0) / d.attempts.length : null;
     return {d, avg, mastered:ms.filter(([, m]) => m >= MASTERED).length, weak:ms.filter(([, m]) => m < WEAK).length, assessed:ms.length};
   }
+  function updateProfile(uid, {name, program, year}) {
+    if (!name || !name.trim()) throw new Error('Please enter your full name.');
+    const all = users(), u = all.find(x => x.id === uid);
+    if (!u) throw new Error('Account not found.');
+    u.name = name.trim(); u.program = program || ''; u.year = year || '';
+    write(K.users, all); return u;
+  }
+  async function changePassword(uid, current, next) {
+    const all = users(), u = all.find(x => x.id === uid);
+    if (!u || u.hash !== await hash(current, u.salt)) throw new Error('Your current password is incorrect.');
+    if (next.length < 8 || !/[A-Za-z]/.test(next) || !/\d/.test(next)) throw new Error('New password needs 8+ characters with letters and numbers.');
+    u.salt = salt(); u.hash = await hash(next, u.salt); write(K.users, all);
+  }
+  const resetProgress = uid => localStorage.removeItem(K.data + uid);
+
+  /* ---------- Engagement: activity, streak, XP, goal, badges ---------- */
+  const dayKey = t => new Date(t).toDateString();
+  function activity(uid, n = 7) {
+    const d = dataFor(uid), counts = {};
+    d.attempts.forEach(a => counts[dayKey(a.at)] = (counts[dayKey(a.at)] || 0) + a.total);
+    Object.values(d.done).forEach(t => counts[dayKey(t)] = (counts[dayKey(t)] || 0) + 3);
+    return Array.from({length:n}, (_, i) => {
+      const dt = new Date(); dt.setDate(dt.getDate() - (n - 1 - i));
+      return {date:dt, label:dt.toLocaleDateString([], {weekday:'short'}), count:counts[dt.toDateString()] || 0};
+    });
+  }
+  function streak(uid) {
+    const days = activity(uid, 365).map(x => x.count > 0);
+    let i = days.length - 1, n = 0;
+    if (!days[i]) i--;               // today not done yet: streak is still alive
+    while (i >= 0 && days[i]) { n++; i--; }
+    return n;
+  }
+  const today = uid => dataFor(uid).attempts.filter(a => dayKey(a.at) === dayKey(Date.now())).reduce((s, a) => s + a.total, 0);
+  function setGoal(uid, n) { const d = dataFor(uid); d.goal = Math.max(1, Math.min(60, Math.round(n) || 10)); save(uid, d); }
+  const LEVELS = ['Newcomer', 'Learner', 'Explorer', 'Achiever', 'Scholar', 'Expert'], XP_PER_LEVEL = 150;
+  function xp(uid) {
+    const d = dataFor(uid), mastered = Object.values(d.mastery).filter(m => m >= MASTERED).length;
+    const total = d.attempts.reduce((s, a) => s + a.score * 10, 0) + Object.keys(d.done).length * 15 + mastered * 50;
+    const level = Math.floor(total / XP_PER_LEVEL) + 1;
+    return {total, level, name:LEVELS[Math.min(level - 1, LEVELS.length - 1)], into:total % XP_PER_LEVEL, next:XP_PER_LEVEL};
+  }
+  function overall(uid) {
+    const v = Object.values(dataFor(uid).mastery);
+    return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  }
+  function badges(uid) {
+    const d = dataFor(uid), ms = Object.values(d.mastery), st = streak(uid);
+    return [
+      {id:'first',  icon:'bi-flag-fill',       name:'First steps',    desc:'Complete your first quiz',            earned:d.attempts.length >= 1},
+      {id:'perfect',icon:'bi-bullseye',        name:'Perfect score',  desc:'Get every question right in a set',   earned:d.attempts.some(a => a.score === a.total)},
+      {id:'streak3',icon:'bi-fire',            name:'On a roll',      desc:'Study 3 days in a row',               earned:st >= 3},
+      {id:'master', icon:'bi-stars',           name:'Topic master',   desc:'Reach 80% mastery in a topic',        earned:ms.some(m => m >= MASTERED)},
+      {id:'explore',icon:'bi-compass',         name:'Explorer',       desc:'Finish 5 learning resources',         earned:Object.keys(d.done).length >= 5},
+      {id:'round',  icon:'bi-grid-3x3-gap-fill',name:'All-rounder',   desc:'Get assessed in every topic',         earned:ms.length >= ST_TOPICS.length},
+      {id:'dedic',  icon:'bi-trophy-fill',     name:'Dedicated',      desc:'Complete 10 quizzes or practice sets',earned:d.attempts.length >= 10},
+      {id:'rebuild',icon:'bi-arrow-up-right-circle-fill',name:'Comeback', desc:'Raise a weak topic above 60%',    earned:ST_TOPICS.some(t => { const h = d.attempts.filter(a => a.topic === t.id && a.mastery != null); return h.some(a => a.mastery < WEAK) && h.length && h[h.length - 1].mastery >= WEAK; })}
+    ];
+  }
   const students = () => users().filter(u => u.role === 'student');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  return {signUp, logIn, logOut, resetPassword, current, require, dataFor, recordAnswer, recordAttempt, recommend, markDone, summary, students, status, esc, MASTERED, WEAK};
+  return {signUp, logIn, logOut, resetPassword, current, require, dataFor, recordAnswer, recordAttempt, recommend, markDone, summary, activity, streak, today, setGoal, xp, overall, badges, updateProfile, changePassword, resetProgress, students, status, esc, MASTERED, WEAK};
 })();
 
 /* ---------- Shared app shell (sidebar + topbar) ---------- */
 function renderShell(user, active, title) {
-  const nav = user.role === 'teacher'
+  const isT = user.role === 'teacher';
+  const nav = isT
     ? [['teacher.html','bi-people','Class overview','teacher']]
-    : [['dashboard.html','bi-grid-1x2-fill','Overview','dashboard'],['quiz.html','bi-clipboard-check','Take a quiz','quiz'],['resources.html','bi-journals','My resources','resources']];
+    : [['dashboard.html','bi-grid-1x2-fill','Overview','dashboard'],['quiz.html','bi-clipboard-check','Take a quiz','quiz'],['resources.html','bi-journals','My resources','resources'],['topics.html','bi-diagram-3','Topics','topics'],['progress.html','bi-graph-up-arrow','My progress','progress'],['profile.html','bi-person-circle','Profile','profile']];
   const links = nav.map(n => `<li><a class="nav-link ${active === n[3] ? 'active' : ''}" href="${n[0]}"><i class="bi ${n[1]} me-2"></i>${n[2]}</a></li>`).join('');
+  const lvl = isT ? null : ST.xp(user.id), streak = isT ? 0 : ST.streak(user.id);
+  const initial = ST.esc(user.name[0].toUpperCase());
+  const userCard = isT
+    ? `<div class="side-user"><span class="side-avatar">${initial}</span><div><strong>${ST.esc(user.name)}</strong><small>Teacher</small></div></div>`
+    : `<div class="side-user flex-column align-items-stretch">
+         <div class="d-flex align-items-center gap-2"><span class="side-avatar">${initial}</span><div><strong>${ST.esc(user.name)}</strong><small>Level ${lvl.level} · ${lvl.name}</small></div></div>
+         <div class="side-xp"><div style="width:${Math.round(lvl.into / lvl.next * 100)}%"></div></div>
+         <small class="side-xp-label">${lvl.into} / ${lvl.next} XP to next level</small>
+       </div>`;
+  const chips = isT ? '' : `
+    <span class="top-chip" title="Days in a row you studied"><i class="bi bi-fire"></i>${streak} day${streak === 1 ? '' : 's'}</span>
+    <span class="top-chip chip-level d-none d-md-inline-flex" title="Your level"><i class="bi bi-lightning-charge-fill"></i>Lv ${lvl.level}</span>`;
   document.body.innerHTML = `
   <div class="container-fluid dashboard-shell"><div class="row g-0">
-    <aside class="col-lg-2 d-none d-lg-block sidebar">
+    <aside class="col-lg-2 d-none d-lg-flex flex-column sidebar">
       <a class="brand-lockup text-decoration-none" href="../index.html"><span class="brand-logo-wrap"><img class="brand-logo-img" src="../assets/images/brain.jpg" alt=""></span><span>Skill<span class="brand-accent">Track</span></span></a>
       <div class="sidebar-label">Workspace</div><ul class="nav nav-pills flex-column gap-1">${links}</ul>
       <div class="sidebar-label">Account</div><ul class="nav nav-pills flex-column gap-1">
         <li><a class="nav-link" href="../index.html"><i class="bi bi-house me-2"></i>Home</a></li>
         <li><a class="nav-link" href="#" id="logoutBtn"><i class="bi bi-box-arrow-left me-2"></i>Log out</a></li></ul>
+      ${userCard}
     </aside>
     <main class="col-lg-10 dashboard-main">
       <nav class="navbar dashboard-topbar">
         <button class="btn btn-outline-brand d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" aria-label="Menu"><i class="bi bi-list"></i></button>
-        <span class="fw-bold d-none d-sm-inline">${title}</span>
-        <div class="ms-auto d-flex align-items-center gap-2"><span class="small text-muted d-none d-sm-inline">${ST.esc(user.name)} · ${user.role}</span>
-          <span class="rounded-circle d-inline-flex align-items-center justify-content-center fw-bold text-white" style="width:38px;height:38px;background:var(--brand)">${ST.esc(user.name[0].toUpperCase())}</span></div>
+        <span class="topbar-title d-none d-sm-inline">${title}</span>
+        <div class="ms-auto d-flex align-items-center gap-2">${chips}
+          <span class="small text-muted d-none d-lg-inline ms-2">${ST.esc(user.name)}</span>
+          <span class="top-avatar">${initial}</span></div>
       </nav>
       <div class="dashboard-content" id="page"></div>
     </main></div></div>
@@ -140,6 +214,16 @@ function renderShell(user, active, title) {
   document.getElementById('logoutBtn').onclick = out; document.getElementById('logoutBtn2').onclick = out;
   return document.getElementById('page');
 }
+/* Page header used at the top of every dashboard page */
+const pageHead = (icon, title, sub, right = '') => `
+  <div class="page-head d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div class="d-flex align-items-center gap-3"><span class="page-head-icon"><i class="bi ${icon}"></i></span>
+      <div><h2 class="mb-0">${title}</h2><p class="mb-0 text-muted">${sub}</p></div></div>
+    <div>${right}</div>
+  </div>`;
+/* Circular progress ring (value 0-100) */
+const ring = (value, label, size = 120) => `
+  <div class="ring" style="--p:${value || 0};--s:${size}px"><div class="ring-inner"><strong>${value == null ? '—' : value + '%'}</strong><small>${label}</small></div></div>`;
 const pct = m => Math.round(m * 100);
 const barClass = m => m >= ST.MASTERED ? 'mint' : m < ST.WEAK ? 'peach' : '';
 const typeIcon = {video:'bi-play-circle', read:'bi-file-earmark-text', practice:'bi-pencil-square'};

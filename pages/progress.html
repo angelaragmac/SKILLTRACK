@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SkillTrack | My Progress</title>
+  <link rel="icon" href="../assets/images/brain.jpg">
+  <link href="../assets/css/bootstrap.min.css" rel="stylesheet">
+  <link href="../assets/css/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="../assets/css/style.css" rel="stylesheet">
+  <link href="../assets/css/dashboard.css" rel="stylesheet">
+</head>
+<body class="dashboard-body">
+
+<script src="../assets/js/data.js"></script>
+<script src="../assets/js/skilltrack.js"></script>
+<script>
+const user = ST.require('student');
+
+if (user) {
+  const page = renderShell(user, 'progress', 'My Progress');
+
+  const COLORS = ['#0f766e', '#d17a4d', '#6366f1', '#329875', '#b45309'];
+  const topicName = id => ST_TOPICS.find(t => t.id === id).name;
+  const empty = text => `<p class="text-muted mb-0">${text}</p>`;
+  const panel = (colClass, header, body) => `
+    <div class="${colClass}">
+      <div class="card dashboard-panel h-100">
+        <div class="card-header">${header}</div>
+        <div class="card-body">${body}</div>
+      </div>
+    </div>`;
+  const statCard = (label, value, sub, icon) => `
+    <div class="col-sm-6 col-xl-3">
+      <div class="card stat-card h-100"><div class="card-body d-flex justify-content-between align-items-center">
+        <div><div class="stat-caption">${label}</div><div class="stat-value">${value}</div><div class="stat-caption">${sub}</div></div>
+        <span class="stat-icon"><i class="bi ${icon}"></i></span></div></div>
+    </div>`;
+
+  /* ---------- Mastery-over-time line chart (inline SVG) ---------- */
+  const chart = d => {
+    const pts = d.attempts.map((a, i) => ({...a, i})).filter(a => a.mastery != null);
+    if (pts.length < 2) return empty('Complete at least two quiz attempts to see your mastery trend.');
+    const W = 640, H = 280, L = 40, R = 14, T = 14, B = 30;
+    const n = pts.length, x = i => L + (n === 1 ? 0 : i * (W - L - R) / (n - 1)), y = m => T + (1 - m) * (H - T - B);
+    const grid = [0, .2, .4, .6, .8, 1].map(g => `
+      <line x1="${L}" x2="${W - R}" y1="${y(g)}" y2="${y(g)}" stroke="#e3eeeb"/>
+      <text x="${L - 8}" y="${y(g) + 4}" text-anchor="end" font-size="11" fill="#71817f">${pct(g)}%</text>`).join('');
+    const mastered = `<line x1="${L}" x2="${W - R}" y1="${y(ST.MASTERED)}" y2="${y(ST.MASTERED)}" stroke="#329875" stroke-dasharray="5 4"/>`;
+    const weak = `<line x1="${L}" x2="${W - R}" y1="${y(ST.WEAK)}" y2="${y(ST.WEAK)}" stroke="#d17a4d" stroke-dasharray="5 4"/>`;
+    const lines = ST_TOPICS.map((t, ti) => {
+      const own = pts.map((p, idx) => ({p, idx})).filter(o => o.p.topic === t.id);
+      if (!own.length) return '';
+      const path = own.map((o, k) => `${k ? 'L' : 'M'}${x(o.idx).toFixed(1)},${y(o.p.mastery).toFixed(1)}`).join(' ');
+      const dots = own.map(o => `<circle cx="${x(o.idx).toFixed(1)}" cy="${y(o.p.mastery).toFixed(1)}" r="4" fill="${COLORS[ti]}"><title>${t.name}: ${pct(o.p.mastery)}%</title></circle>`).join('');
+      return `<path d="${path}" fill="none" stroke="${COLORS[ti]}" stroke-width="2.5" stroke-linejoin="round"/>${dots}`;
+    }).join('');
+    const legend = ST_TOPICS.filter(t => pts.some(p => p.topic === t.id)).map(t =>
+      `<span class="small me-3 d-inline-block"><span class="d-inline-block rounded-circle me-1" style="width:10px;height:10px;background:${COLORS[ST_TOPICS.indexOf(t)]}"></span>${t.name}</span>`).join('');
+    return `
+      <div class="table-responsive"><svg viewBox="0 0 ${W} ${H}" style="min-width:480px;width:100%;height:auto" role="img" aria-label="Mastery over time by topic">
+        ${grid}${mastered}${weak}${lines}
+        <text x="${W - R}" y="${y(ST.MASTERED) - 5}" text-anchor="end" font-size="10" fill="#329875">Mastered</text>
+        <text x="${W - R}" y="${y(ST.WEAK) + 12}" text-anchor="end" font-size="10" fill="#d17a4d">Weak</text>
+        <text x="${L}" y="${H - 8}" font-size="11" fill="#71817f">Oldest attempt</text>
+        <text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="11" fill="#71817f">Latest</text>
+      </svg></div>
+      <div class="mt-2">${legend}</div>`;
+  };
+
+  /* ---------- Attempt history table (filterable) ---------- */
+  const historyRows = (d, filter) => {
+    const list = d.attempts.filter(a => filter === 'all' || a.topic === filter).slice().reverse();
+    if (!list.length) return `<tr><td colspan="5" class="text-center text-muted py-4">No attempts to show.</td></tr>`;
+    return list.map(a => {
+      const p = a.score / a.total;
+      return `<tr>
+        <td>${new Date(a.at).toLocaleDateString()}<div class="small text-muted">${new Date(a.at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div></td>
+        <td>${topicName(a.topic)}</td>
+        <td>${a.mode === 'practice' ? 'Practice' : 'Quiz'}</td>
+        <td>${a.score}/${a.total} <span class="small text-muted">(${pct(p)}%)</span></td>
+        <td>${a.mastery == null ? '—' : `<span class="strength-chip ${a.mastery < ST.WEAK ? 'needs-chip' : ''}">${pct(a.mastery)}%</span>`}</td>
+      </tr>`;
+    }).join('');
+  };
+
+  /* ---------- New sections ---------- */
+  const levelCard = lvl => `
+    <div class="level-card mb-4 d-flex flex-column flex-md-row align-items-md-center gap-3 justify-content-between">
+      <div class="flex-grow-1">
+        <div class="small text-uppercase opacity-75 fw-bold" style="letter-spacing:.1em">Your level</div>
+        <h3 class="fw-bold mb-0">Level ${lvl.level} · ${lvl.name}</h3>
+        <div class="side-xp"><div style="width:${Math.round(lvl.into / lvl.next * 100)}%"></div></div>
+        <small class="opacity-75">${lvl.into} / ${lvl.next} XP to level ${lvl.level + 1} · ${lvl.total} XP total</small>
+      </div>
+      <div class="small opacity-75" style="max-width:300px">Earn XP: +10 per correct answer, +15 per finished resource, +50 per mastered topic.</div>
+    </div>`;
+
+  const heatBody = () => {
+    const days = ST.activity(user.id, 28), max = Math.max(1, ...days.map(x => x.count));
+    const lv = c => c === 0 ? '' : c < max / 3 ? 'l1' : c < max * 2 / 3 ? 'l2' : 'l3';
+    const active = days.filter(x => x.count).length;
+    return `<div class="heat">${days.map((x, i) => `<div class="${lv(x.count)} ${i === 27 ? 'today' : ''}" title="${x.date.toLocaleDateString()}: ${x.count} activity points"></div>`).join('')}</div>
+      <div class="d-flex justify-content-between align-items-center mt-3 small text-muted">
+        <span>${active} active day(s) in the last 4 weeks</span>
+        <span class="heat-legend">Less<span style="background:#edf4f2"></span><span style="background:#a7ded3"></span><span style="background:#4fb8a7"></span><span style="background:#0f766e"></span>More</span>
+      </div>`;
+  };
+
+  const strengthBody = d => {
+    const ranked = ST_TOPICS.filter(t => d.mastery[t.id] != null).sort((a, b) => d.mastery[b.id] - d.mastery[a.id]);
+    if (!ranked.length) return empty('Take a quiz to discover your strongest and weakest topics.');
+    const row = (t, good) => `<div class="recommendation-item"><span class="recommendation-icon"><i class="bi ${good ? 'bi-arrow-up-right' : 'bi-arrow-down-right'}"></i></span>
+      <div><strong>${t.name}</strong><small>${pct(d.mastery[t.id])}% mastery</small></div>
+      ${good ? '' : `<a class="btn btn-sm btn-brand ms-auto align-self-center" href="quiz.html?topic=${t.id}&mode=practice">Practice</a>`}</div>`;
+    return `<h6 class="fw-bold small text-uppercase text-muted">Strongest</h6>${row(ranked[0], true)}
+      ${ranked.length > 1 ? `<h6 class="fw-bold small text-uppercase text-muted mt-3">Needs the most work</h6>${row(ranked[ranked.length - 1], false)}` : ''}`;
+  };
+
+  const badgeBody = () => {
+    const all = ST.badges(user.id);
+    return `<div class="row g-2">${all.map(b => `
+      <div class="col-6 col-md-3"><div class="badge-tile ${b.earned ? '' : 'locked'}">
+        <div class="b-ic"><i class="bi ${b.earned ? b.icon : 'bi-lock-fill'}"></i></div><strong>${b.name}</strong><small>${b.desc}</small></div></div>`).join('')}</div>`;
+  };
+
+  const render = () => {
+    const {d, avg, mastered, assessed} = ST.summary(user.id);
+    const totalAnswered = Object.values(d.answered).reduce((a, b) => a + b, 0);
+    const best = d.attempts.length ? Math.max(...d.attempts.map(a => a.score / a.total)) : null;
+    const earned = ST.badges(user.id).filter(b => b.earned).length;
+
+    page.innerHTML = `
+      ${pageHead('bi-graph-up-arrow', 'My progress', 'How your estimated mastery has changed with every quiz and practice set.',
+        `<span class="strength-chip"><i class="bi bi-trophy-fill"></i> ${earned} badge(s) earned</span>`)}
+      ${levelCard(ST.xp(user.id))}
+      <div class="row g-3 mb-4">
+        ${statCard('Attempts', d.attempts.length, 'Quizzes and practice', 'bi-clipboard-data')}
+        ${statCard('Questions answered', totalAnswered, assessed + ' topic(s) assessed', 'bi-question-circle')}
+        ${statCard('Best score', best == null ? '—' : pct(best) + '%', avg == null ? 'No attempts yet' : 'Average ' + pct(avg) + '%', 'bi-trophy')}
+        ${statCard('Resources done', Object.keys(d.done).length, mastered + ' topic(s) mastered', 'bi-journal-check')}
+      </div>
+      <div class="row g-4 mb-4">
+        ${panel('col-12', 'Mastery over time (Knowledge Tracing)', chart(d))}
+      </div>
+      <div class="row g-4 mb-4">
+        ${panel('col-xl-6', 'Study consistency · last 28 days', heatBody())}
+        ${panel('col-xl-6', 'Strengths & focus', strengthBody(d))}
+      </div>
+      <div class="row g-4 mb-4">
+        ${panel('col-12', 'Achievements', badgeBody())}
+      </div>
+      <div class="card dashboard-panel">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <span>Attempt history</span>
+          <select class="form-select form-select-sm w-auto" id="topicFilter" aria-label="Filter by topic">
+            <option value="all">All topics</option>
+            ${ST_TOPICS.map(t => `<option value="${t.id}">${t.name}</option>`).join('')}
+          </select>
+        </div>
+        <div class="card-body p-0"><div class="table-responsive">
+          <table class="table mb-0 align-middle">
+            <thead><tr><th>When</th><th>Topic</th><th>Type</th><th>Score</th><th>Mastery after</th></tr></thead>
+            <tbody id="historyBody">${historyRows(d, 'all')}</tbody>
+          </table>
+        </div></div>
+      </div>`;
+
+    document.getElementById('topicFilter').onchange = e =>
+      document.getElementById('historyBody').innerHTML = historyRows(d, e.target.value);
+  };
+
+  render();
+}
+</script>
+<script src="../assets/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
